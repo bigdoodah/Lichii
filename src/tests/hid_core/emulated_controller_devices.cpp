@@ -375,3 +375,36 @@ TEST_CASE("A controller's devices can be called while it is unloaded and reloade
     Common::Log::SetGlobalFilter(Common::Log::Filter{});
     controller.UnloadInput();
 }
+
+TEST_CASE("Unavailable native motion callback produces neutral rest and resumes",
+          "[hid][winmotion]") {
+    const Fixture fixture;
+    EmulatedController controller(NpadIdType::Player1);
+    controller.ReloadFromSettings();
+    TestInput* const motion = last_motion.load();
+    REQUIRE(motion != nullptr);
+    Common::Input::CallbackStatus reading{.type = Common::Input::InputType::Motion};
+    reading.motion_status.gyro.x.raw_value = 1.0f;
+    reading.motion_status.accel.z.raw_value = -1.0f;
+    reading.motion_status.delta_timestamp = 10000;
+    motion->TriggerOnChange(reading);
+    const auto active = controller.GetMotions();
+    const auto index = active[0].gyro.Length() > 0.0f ? 0u : 1u;
+    REQUIRE(active[index].gyro.Length() > 0.0f);
+    CHECK_FALSE(active[index].is_at_rest);
+
+    Common::Input::CallbackStatus lost{.type = Common::Input::InputType::Motion};
+    lost.motion_status.available = false;
+    motion->TriggerOnChange(lost);
+    const auto neutral = controller.GetMotions()[index];
+    CHECK(neutral.is_at_rest);
+    CHECK(neutral.gyro.Length() == 0.0f);
+    CHECK(neutral.accel[2] == -1.0f);
+    CHECK(neutral.rotation[0] == active[index].rotation[0]);
+
+    motion->TriggerOnChange(reading);
+    const auto resumed = controller.GetMotions()[index];
+    CHECK_FALSE(resumed.is_at_rest);
+    CHECK(resumed.gyro.Length() > 0.0f);
+    controller.UnloadInput();
+}
