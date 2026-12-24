@@ -589,6 +589,7 @@ public:
         status.gyro.y = {.raw_value = basic_motion.gyro_y, .properties = properties};
         status.gyro.z = {.raw_value = basic_motion.gyro_z, .properties = properties};
         status.delta_timestamp = basic_motion.delta_timestamp;
+        status.available = basic_motion.available;
         return status;
     }
 
