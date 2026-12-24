@@ -28,10 +28,13 @@ The current port retains the existing Joy-Con 2 placement code and adapts
 the per-handle six-axis changes from PR #5. The synthetic handle fixture
 does not exercise Joy-Con 2 optical placement. Build and run it on Windows
 with `python tools/allyx/Test-SixAxisHandles.py <output-directory>`.
-The configuration-reset regression test verifies that an unavailable motion
-sensor clears its stored sample without creating a mapping gesture. The
-six-axis fixture checks rejection of unsupported raw Pokeball sampling handles
-while the supported Fullkey Palma handle remains functional.
+The configuration-reset regression tests verify that an unavailable motion
+sensor clears its stored sample, reports neutral rest without integrating a
+missing reading, and establishes a fresh mapping baseline when the sensor returns.
+The six-axis fixture checks rejection of raw Pokeball and other unsupported
+sampling selectors while supported Fullkey Palma and Joy-Con motion remain functional.
+Inactive-style rest state is retained; the target HID contract for queries of
+inactive handles has not been established.
 WinMotion intentionally retains gravity and zeros stale gyro velocity on quiet
 reports; a missing fresh gyro report alone does not prove disconnection.
 Physical sleep/wake recovery and controller compatibility on this exact revision
