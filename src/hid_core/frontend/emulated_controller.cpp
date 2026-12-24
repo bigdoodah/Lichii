@@ -1246,19 +1246,25 @@ void EmulatedController::SetMotion(const Common::Input::CallbackStatus& callback
     auto& emulated = controller.motion_values[index].emulated;
 
     raw_status = TransformToMotion(callback);
-    emulated.SetAcceleration(Common::Vec<f32, 3>{
-        raw_status.accel.x.value,
-        raw_status.accel.y.value,
-        raw_status.accel.z.value,
-    });
-    emulated.SetGyroscope(Common::Vec<f32, 3>{
-        raw_status.gyro.x.value,
-        raw_status.gyro.y.value,
-        raw_status.gyro.z.value,
-    });
-    emulated.SetUserGyroThreshold(raw_status.gyro.x.properties.threshold);
-    emulated.UpdateRotation(raw_status.delta_timestamp);
-    emulated.UpdateOrientation(raw_status.delta_timestamp);
+    if (!raw_status.available) {
+        // An unavailable sensor is not a real zero-G reading. Hold orientation and rotation,
+        // emit neutral motion, and do not integrate or alter calibration from missing data.
+        emulated.SetUnavailable();
+    } else {
+        emulated.SetAcceleration(Common::Vec<f32, 3>{
+            raw_status.accel.x.value,
+            raw_status.accel.y.value,
+            raw_status.accel.z.value,
+        });
+        emulated.SetGyroscope(Common::Vec<f32, 3>{
+            raw_status.gyro.x.value,
+            raw_status.gyro.y.value,
+            raw_status.gyro.z.value,
+        });
+        emulated.SetUserGyroThreshold(raw_status.gyro.x.properties.threshold);
+        emulated.UpdateRotation(raw_status.delta_timestamp);
+        emulated.UpdateOrientation(raw_status.delta_timestamp);
+    }
 
     auto& motion = controller.motion_state[index];
     motion.accel = emulated.GetAcceleration();
@@ -1266,7 +1272,7 @@ void EmulatedController::SetMotion(const Common::Input::CallbackStatus& callback
     motion.rotation = emulated.GetRotations();
     motion.euler = emulated.GetEulerAngles();
     motion.orientation = emulated.GetOrientation();
-    motion.is_at_rest = !emulated.IsMoving(motion_sensitivity);
+    motion.is_at_rest = !raw_status.available || !emulated.IsMoving(motion_sensitivity);
 }
 
 void EmulatedController::SetColors(const Common::Input::CallbackStatus& callback,
