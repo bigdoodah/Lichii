@@ -107,3 +107,45 @@ jobs:
       - name: Run six-axis handle fixture
         shell: pwsh
         run: python tools/allyx/Test-SixAxisHandles.py build/allyx-fixture
+
+      - name: Package portable hardware-test candidate
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'WinMotion-AllyX-099a4a2'
+          New-Item -ItemType Directory -Path $out -Force | Out-Null
+          Copy-Item build/bin/* -Destination $out -Recurse -Force
+          Get-ChildItem -Path $out -File -Filter '*.exe' | Where-Object { $_.Name -notin @('lichii.exe', 'eden-cli.exe') } | Remove-Item
+          Get-ChildItem -Path $out -Recurse -File -Filter '*.pdb' | Remove-Item
+          if (Get-ChildItem -Recurse $out -Filter 'GFSDK_*') { throw 'Unshippable Aftermath files' }
+          $excluded = 'flyhighfg.bin', 'flyhighfg.json', 'graph.json', 'models.json', 'WEIGHTS_LICENSE.md'
+          if (Get-ChildItem -Recurse -File $out | Where-Object { $_.Name -in $excluded }) { throw 'Unshippable model files' }
+          & windeployqt --release --no-translations (Join-Path $out 'lichii.exe')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($file in 'lichii.exe', 'Qt6Core.dll', 'platforms/qwindows.dll') {
+            if (-not (Test-Path (Join-Path $out $file) -PathType Leaf)) { throw "Missing runtime file: $file" }
+          }
+          New-Item -ItemType Directory -Path (Join-Path $out 'user') -Force | Out-Null
+          'Keep this directory beside lichii.exe. Portable data goes here, not into the global profile.' | Set-Content (Join-Path $out 'user/README.txt')
+          @'
+          WinMotion PR 3855 hardware-test candidate
+          Exact source: 099a4a24c265e9f2e4a6269ffc778410c966e423
+          Test-only portable build; do not replace your current installation.
+          Extract to a new directory, keep the user folder beside lichii.exe, and verify the data folder is local.
+          Do not import, link or write to the live profile. Use a separate test profile and only locally owned content.
+          Disable update checks, test native gyro and accelerometer, stationary behavior, configuration changes, and sleep/wake.
+          If motion does not resume, report that result rather than restarting the emulator.
+          No game data, keys or firmware are included.
+          Source: https://github.com/bigdoodah/Lichii/tree/099a4a24c265e9f2e4a6269ffc778410c966e423
+          '@ | Set-Content (Join-Path $out 'README-HARDWARE-TEST.txt')
+          Copy-Item LICENSE* -Destination $out -ErrorAction Stop
+          New-Item -ItemType Directory -Path (Join-Path $out 'licenses/WinMotion') -Force | Out-Null
+          Copy-Item "$env:WINMOTION_SOURCE_DIR/LICENSE" (Join-Path $out 'licenses/WinMotion/LICENSE')
+          Copy-Item "$env:WINMOTION_SOURCE_DIR/NOTICE.md" (Join-Path $out 'licenses/WinMotion/NOTICE.md')
+          (Get-FileHash (Join-Path $out 'lichii.exe') -Algorithm SHA256).Hash | Set-Content (Join-Path $out 'lichii.exe.sha256.txt')
+      - name: Upload portable test package
+        uses: actions/upload-artifact@v7
+        with:
+          name: WinMotion-AllyX-099a4a2
+          path: ${{ runner.temp }}/WinMotion-AllyX-099a4a2
+          if-no-files-found: error
+          retention-days: 7
