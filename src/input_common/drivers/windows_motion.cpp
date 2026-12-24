@@ -15,6 +15,7 @@ namespace InputCommon {
 WindowsMotion::WindowsMotion(std::string input_engine_) : InputEngine(std::move(input_engine_)) {
     PreSetController(identifier);
     PreSetMotion(identifier, 0);
+    ClearMotion();
     worker = std::jthread{[this](std::stop_token stop_token) { Run(stop_token); }};
 }
 
@@ -72,8 +73,9 @@ bool WindowsMotion::WaitUntil(std::stop_token stop_token,
 
 void WindowsMotion::ClearMotion() {
     // The dedicated controller has only a motion input. Reset bypasses configuration's
-    // sample-storage gate and notifies bound inputs without generating a mapping gesture.
-    ResetControllerInput(identifier);
+    // sample-storage gate, marks the sample unavailable and invalidates mapping baselines
+    // without generating a mapping gesture.
+    ResetControllerInput(identifier, false);
     available.store(false, std::memory_order_relaxed);
 }
 
@@ -106,6 +108,10 @@ void WindowsMotion::Run(std::stop_token stop_token) {
                 interval = std::chrono::milliseconds{std::clamp(
                     std::max(frame.gyro.configured_interval_ms, frame.accel.configured_interval_ms),
                     10u, 100u)};
+                // A session can change between snapshots without an observed not-ready frame.
+                if (session != 0 && frame.session != session) {
+                    ClearMotion();
+                }
                 const auto sample = winmotion::lichii_axes(frame);
                 const auto delta = winmotion::publication_delta_us(
                     frame.session == session ? now - last : interval, interval);
@@ -122,7 +128,8 @@ void WindowsMotion::Run(std::stop_token stop_token) {
                 available.store(true, std::memory_order_relaxed);
                 if (!WaitUntil(stop_token, now + interval)) break;
             } else {
-                if (IsAvailable()) ClearMotion();
+                // Notify newly bound consumers too, even if the sensor was already unavailable.
+                ClearMotion();
                 session = 0;
                 if (!WaitUntil(stop_token, Clock::now() + interval)) break;
             }
