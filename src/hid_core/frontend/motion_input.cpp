@@ -61,6 +61,12 @@ void MotionInput::SetGyroscope(const Common::Vec<f32, 3>& gyroscope) {
     }
 }
 
+void MotionInput::SetUnavailable() {
+    // Match the HID neutral resting acceleration and bypass gyro-bias subtraction.
+    accel = {0.0f, 0.0f, -1.0f};
+    gyro = {};
+}
+
 void MotionInput::SetQuaternion(const Common::Vec<f32, 4>& quaternion) {
     quat = quaternion;
 }
