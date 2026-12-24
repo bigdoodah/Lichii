@@ -21,6 +21,26 @@
 
 namespace Service::HID {
 
+namespace {
+bool IsSamplingHandleSupported(const Core::HID::SixAxisSensorHandle& handle) {
+    using Core::HID::DeviceIndex;
+    using Core::HID::NpadStyleIndex;
+    switch (handle.npad_type) {
+    case NpadStyleIndex::Fullkey:
+    case NpadStyleIndex::Handheld:
+    case NpadStyleIndex::JoyconLeft:
+    case NpadStyleIndex::JoyconRight:
+        return true;
+    case NpadStyleIndex::JoyconDual:
+        return handle.device_index == DeviceIndex::Left || handle.device_index == DeviceIndex::Right;
+    default:
+        // Palma uses Fullkey; styles/selectors with no sampled slot must not acknowledge
+        // sampling control or rest queries against the unused fallback state.
+        return false;
+    }
+}
+} // namespace
+
 struct SixAxis::MotionTrace {
     struct Window {
         u64 aruid{};
@@ -298,8 +318,7 @@ Result SixAxis::IsSixAxisSensorAtRest(const Core::HID::SixAxisSensorHandle& sixa
         return is_valid;
     }
 
-    // Palma exposes a Fullkey sampling handle, not a raw Pokeball handle.
-    if (sixaxis_handle.npad_type == Core::HID::NpadStyleIndex::Pokeball) {
+    if (!IsSamplingHandleSupported(sixaxis_handle)) {
         return NpadInvalidHandle;
     }
 
@@ -372,8 +391,7 @@ Result SixAxis::SetSixAxisEnabled(const Core::HID::SixAxisSensorHandle& sixaxis_
         return is_valid;
     }
 
-    // Palma exposes a Fullkey sampling handle, not a raw Pokeball handle.
-    if (sixaxis_handle.npad_type == Core::HID::NpadStyleIndex::Pokeball) {
+    if (!IsSamplingHandleSupported(sixaxis_handle)) {
         return NpadInvalidHandle;
     }
 
