@@ -1,0 +1,109 @@
+name: WinMotion PR 3855 review-fix Windows validation
+on:
+  push:
+    branches: [validation/winmotion-pr3855-review-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-winmotion:
+    name: Windows x64 Release - WinMotion enabled
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - name: Check out exact PR head
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: '099a4a24c265e9f2e4a6269ffc778410c966e423'
+          persist-credentials: false
+      - name: Verify source revision
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne '099a4a24c265e9f2e4a6269ffc778410c966e423') { throw 'Unexpected PR head' }
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+      - name: Install project-pinned LLVM
+        shell: pwsh
+        run: ./tools/windows/install-llvm.ps1
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
+        with:
+          version: "6.8.3"
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          dir: ${{ runner.temp }}
+          modules: qtimageformats
+          cache: false
+      - name: Configure Qt environment
+        shell: pwsh
+        run: |
+          $qtRoot = Join-Path $env:RUNNER_TEMP 'Qt/6.8.3/msvc2022_64'
+          if (-not (Test-Path (Join-Path $qtRoot 'lib/cmake/Qt6'))) { throw 'Qt missing' }
+          "QT_ROOT_DIR=$qtRoot" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "Qt6_DIR=$qtRoot" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          (Join-Path $qtRoot 'bin') | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          (Join-Path $env:LLVM_ROOT 'bin') | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - name: Install glslang
+        shell: pwsh
+        run: ./tools/windows/install-glslang.ps1
+      - name: Retrieve and verify pinned WinMotion preview
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'WinMotion.zip'
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/bigdoodah/WinMotion/647a43327ece2764a30e2e84bd625a277dc33a3d/WinMotion-0.1.0-preview-source.zip' -OutFile $zip
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant() -ne 'e58a63d9beffc50c3d3e5812559029bae30ee5c444d59ef23faa0df691d4669c') { throw 'WinMotion checksum mismatch' }
+          Expand-Archive -Path $zip -DestinationPath $env:RUNNER_TEMP
+          $sourceDir = Join-Path $env:RUNNER_TEMP 'WinMotion-0.1.0-preview'
+          if (-not (Test-Path (Join-Path $sourceDir 'CMakeLists.txt'))) { throw 'WinMotion source missing' }
+          "WINMOTION_SOURCE_DIR=$sourceDir" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Build and test standalone WinMotion
+        shell: pwsh
+        run: |
+          cmake -S "$env:WINMOTION_SOURCE_DIR" -B wm-build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_COMPILER=$env:LLVM_ROOT/bin/clang-cl.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build wm-build --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir wm-build --output-on-failure --no-tests=error
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Configure Lichii with native motion enabled
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            "-DCMAKE_C_COMPILER=$env:LLVM_ROOT/bin/clang-cl.exe" `
+            "-DCMAKE_CXX_COMPILER=$env:LLVM_ROOT/bin/clang-cl.exe" `
+            "-DCMAKE_LINKER=$env:LLVM_ROOT/bin/lld-link.exe" `
+            "-DCMAKE_AR=$env:LLVM_ROOT/bin/llvm-lib.exe" `
+            "-DCMAKE_C_FLAGS=-DWIN32 -D_WINDOWS -DNOMINMAX" `
+            "-DCMAKE_CXX_FLAGS=-DWIN32 -D_WINDOWS -EHsc -DNOMINMAX" `
+            -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON `
+            -DENABLE_WERROR=ON `
+            -DBUILD_TESTING=ON -DLICHII_TESTS=ON -DDYNARMIC_TESTS=ON `
+            -DENABLE_QT=ON -DENABLE_QT_TRANSLATION=ON `
+            -DLICHII_CMD=ON -DLICHII_ROOM=OFF -DLICHII_ROOM_STANDALONE=OFF `
+            -DLICHII_USE_BUNDLED_QT=OFF -DLICHII_USE_BUNDLED_SDL3=ON `
+            "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" `
+            -DENABLE_UPDATE_CHECKER=ON -DUSE_DISCORD_PRESENCE=ON -DUSE_CCACHE=OFF `
+            -DENABLE_WINDOWS_MOTION=ON "-DWINMOTION_SOURCE_DIR=$env:WINMOTION_SOURCE_DIR"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path build/CMakeCache.txt -SimpleMatch 'ENABLE_WINDOWS_MOTION:BOOL=ON')) { throw 'WinMotion not enabled' }
+      - name: Build production and tests
+        shell: pwsh
+        run: |
+          cmake --build build --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path build/bin/lichii.exe)) { throw 'Lichii executable missing' }
+      - name: Run configuration reset regression
+        shell: pwsh
+        run: |
+          & build/bin/tests.exe '[winmotion]' --reporter compact
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run tests
+        shell: pwsh
+        run: |
+          ctest --test-dir build --output-on-failure --no-tests=error --parallel $env:NUMBER_OF_PROCESSORS
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run six-axis handle fixture
+        shell: pwsh
+        run: python tools/allyx/Test-SixAxisHandles.py build/allyx-fixture
