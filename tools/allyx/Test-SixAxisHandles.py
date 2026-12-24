@@ -172,7 +172,14 @@ int main(int argc, char**) {
     assert(gyro(rings.sixaxis_dual_left_lifo)[0] == 0.25f && !rest(left));
     assert(gyro(rings.sixaxis_dual_right_lifo)[1] == 0 && rest(right));
     enable(right, true);
-    enable({JoyconDual, 0, Index::None}, false);
+    for (const auto invalid : {Handle{JoyconDual, 0, Index::None},
+                               Handle{None, 0, Index::None},
+                               Handle{GameCube, 0, Index::None}}) {
+        bool invalid_rest{};
+        assert(service.SetSixAxisEnabled(invalid, false).raw == NpadInvalidHandle.raw);
+        assert(service.SetSixAxisEnabled(invalid, true).raw == NpadInvalidHandle.raw);
+        assert(service.IsSixAxisSensorAtRest(invalid, invalid_rest).raw == NpadInvalidHandle.raw);
+    }
     assert(service.SetSixAxisEnabled({JoyconDual, 0, Index::MaxDeviceIndex}, false).IsError());
     assert(service.SetSixAxisEnabled({JoyconDual, 0xff, Index::Left}, false).IsError());
     enable(full, false);
