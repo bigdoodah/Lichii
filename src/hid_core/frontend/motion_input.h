@@ -37,6 +37,8 @@ public:
     void SetPID(f32 new_kp, f32 new_ki, f32 new_kd);
     void SetAcceleration(const Common::Vec<f32, 3>& acceleration);
     void SetGyroscope(const Common::Vec<f32, 3>& gyroscope);
+    // Suspend sensor input without integrating a fake sample or changing the saved pose.
+    void SetUnavailable();
     void SetQuaternion(const Common::Vec<f32, 4>& quaternion);
     void SetEulerAngles(const Common::Vec<f32, 3>& euler_angles);
     void SetGyroBias(const Common::Vec<f32, 3>& bias);
