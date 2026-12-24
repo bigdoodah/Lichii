@@ -137,7 +137,10 @@ jobs:
           No game data, keys or firmware are included.
           Source: https://github.com/bigdoodah/Lichii/tree/099a4a24c265e9f2e4a6269ffc778410c966e423
           '@ | Set-Content (Join-Path $out 'README-HARDWARE-TEST.txt')
-          Copy-Item LICENSE* -Destination $out -ErrorAction Stop
+          Copy-Item -LiteralPath 'LICENSE.txt' -Destination $out -ErrorAction Stop
+          # Windows treats LICENSES and the existing licenses directory as the same path.
+          $lichiiLicenses = New-Item -ItemType Directory -Path (Join-Path $out 'licenses/Lichii') -Force
+          Copy-Item -Path 'LICENSES/*' -Destination $lichiiLicenses.FullName -Recurse -ErrorAction Stop
           New-Item -ItemType Directory -Path (Join-Path $out 'licenses/WinMotion') -Force | Out-Null
           Copy-Item "$env:WINMOTION_SOURCE_DIR/LICENSE" (Join-Path $out 'licenses/WinMotion/LICENSE')
           Copy-Item "$env:WINMOTION_SOURCE_DIR/NOTICE.md" (Join-Path $out 'licenses/WinMotion/NOTICE.md')
