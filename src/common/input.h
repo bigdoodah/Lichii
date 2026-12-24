@@ -189,6 +189,8 @@ struct MotionStatus {
     u64 delta_timestamp{};
     // Request to update after reading the value
     bool force_update{};
+    // False indicates sensor loss, not a measured zero-acceleration sample.
+    bool available{true};
 };
 
 // Data of a single point on a touch screen
