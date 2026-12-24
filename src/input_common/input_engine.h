@@ -33,6 +33,8 @@ struct BasicMotion {
     float accel_y{};
     float accel_z{};
     u64 delta_timestamp{};
+    // Existing providers remain available by default; native sensor loss is explicit.
+    bool available{true};
 };
 
 // Types of input that are stored in the engine
@@ -251,7 +253,8 @@ public:
     void PreSetMotion(const PadIdentifier& identifier, int motion);
     void ResetButtonState();
     void ResetAnalogState();
-    void ResetControllerInput(const PadIdentifier& identifier);
+    // Preserve existing reset semantics unless the provider explicitly reports sensor loss.
+    void ResetControllerInput(const PadIdentifier& identifier, bool motion_available = true);
 
     bool GetButton(const PadIdentifier& identifier, int button) const;
     bool GetHatButton(const PadIdentifier& identifier, int button, u8 direction) const;
