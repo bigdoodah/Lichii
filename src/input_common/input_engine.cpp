@@ -256,7 +256,7 @@ void InputEngine::ResetAnalogState() {
     }
 }
 
-void InputEngine::ResetControllerInput(const PadIdentifier& identifier) {
+void InputEngine::ResetControllerInput(const PadIdentifier& identifier, bool motion_available) {
     {
         std::scoped_lock lock{mutex};
         auto& controller = controller_list.at(identifier);
@@ -270,11 +270,17 @@ void InputEngine::ResetControllerInput(const PadIdentifier& identifier) {
             value = 0.0f;
         }
         for (auto& [index, value] : controller.motions) {
-            value = {};
+            value = BasicMotion{.available = motion_available};
         }
     }
 
     std::scoped_lock lock{mutex_callback};
+    if (!motion_available) {
+        // The first report of a returning sensor must establish a fresh mapping baseline.
+        std::erase_if(motion_baselines, [&](const MotionBaseline& entry) {
+            return entry.identifier == identifier;
+        });
+    }
     for (const auto& [key, poller] : callback_list) {
         if (poller.identifier != identifier || !poller.callback.on_change) {
             continue;
